@@ -312,7 +312,7 @@ window.claude={use:async name=>{
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-const SOON=30;
+const SOON= 07;
 let permits=[],db=null,col=null,canWrite=false,filter='all',editing=null,loaded=false,page=0,openId=null,sample=null,queue=[],qi=0;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const todayISO=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
