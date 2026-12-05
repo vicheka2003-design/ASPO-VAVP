@@ -498,8 +498,6 @@ function renderAnswer(){
   d.append(el('strong',null,good.length?(k==='soon'?'YES, but ending soon':'YES, permit is active'):'NO, no active permit'),el('span',null,'Vehicle: '+f.name));
   const ul=el('ul');(good.length?good:rows).forEach(r=>ul.append(el('li',null,str(r.p.title)+': '+(r.s.days==null?'no expiry date':(r.s.days<0?'expired ':'valid until ')+nice(r.p.expiry)))));
   d.append(ul);
-  const rec=vrec(k2(f.name)),ex=docLines(rec);
-  if(ex)d.append(ex);
   box.append(d);
 }
 
@@ -552,7 +550,6 @@ function renderDetail(){
   const dl=el('dl');[['Company',p.company],['Letter #',p.letter],['WP #',p.wp],['Expiry date',nice(p.expiry)]].forEach(([k,v])=>dl.append(el('dt',null,k),el('dd',null,str(v)||'—')));
   const q=key($('veh').value),all=vehicles(p),ul=el('ul','chips');all.forEach(v=>ul.append(chip(v,q.length>1&&key(v).includes(q))));
   box.replaceChildren(h,el('div','badge '+s.k,s.word+' · '+s.msg),dl);
-  {const bad=all.filter(v=>['expired','soon'].includes(vflag(vrec(key(v)))));if(bad.length)box.append(el('p','note soon','⚠ '+bad.length+(bad.length===1?' vehicle has':' vehicles have')+' an inspection, insurance or licence that has ended or ends within '+DOC_SOON+' days: '+bad.join(', ')+'. Tap a vehicle below to see.'))}
   if(p.note)box.append(el('p','note soon',str(p.note)));
   box.append(el('h3',null,all.length+(all.length===1?' vehicle':' vehicles')),ul);
   box.append(fileSection(p));
@@ -793,8 +790,7 @@ async function readFile(file){
   const pages=got.images.map(b=>URL.createObjectURL(b));
   out.forEach(o=>{o.pages=pages;o.pageWarn=got.warn;o.file=file});
   disposeBatch(vbatch);
-  {const list=[...new Set(out.flatMap(o=>o.vehicles))];vbatch=pdf&&vstate==='ok'&&sample&&list.length&&got.total>3?startPack([file],list):null}
-  if(vbatch)out.forEach(o=>{o.pageWarn='The letter was read from the first pages. Vehicle and driver details from the other pages are being read; you will check them after saving this permit.'});
+  {const list=[...new Set(out.flatMap(o=>o.vehicles))];vbatch=null}
   resetSort();$('pdlg').close();queue=out;qi=0;showQueued();
 }
 $('file').onchange=()=>readFile($('file').files[0]);
@@ -867,26 +863,18 @@ function vflag(rec){
 const vmissing=rec=>!rec||!valid(rec.inspection)||!valid(rec.insurance);
 function activeKeys(){const set=new Set();permits.forEach(p=>{const s=status(p);if(s.days!==null&&s.days>=0)vehicles(p).forEach(v=>set.add(key(v)))});return set}
 function vlistAll(){
-  const act=activeKeys(),m=new Map();
-  vdocs.forEach(r=>{const k=key(r.vehicle);if(k)m.set(k,{k,name:str(r.vehicle),rec:r,active:act.has(k)})});
-  permits.forEach(p=>{const s=status(p);if(s.days===null||s.days<0)return;vehicles(p).forEach(v=>{const k=key(v);if(k&&!m.has(k))m.set(k,{k,name:v,rec:null,active:true})})});
+  const m=new Map();
+  vdocs.forEach(r=>{const k=key(r.vehicle);if(k)m.set(k,{k,name:str(r.vehicle),rec:r,active:true})});
   return [...m.values()];
 }
 function renderVBadge(){
   const b=$('vcount');if(!b)return;
   if(vstate!=='ok'){b.textContent='–';b.className='';return}
-  const act=activeKeys(),due=vdocs.filter(r=>act.has(key(r.vehicle))&&['expired','soon'].includes(vflag(r)));
+  const due=vdocs.filter(r=>['expired','soon'].includes(vflag(r)));
   b.textContent=due.length;b.className=due.some(r=>vflag(r)==='expired')?'hot':due.length?'warm':'';
   $('vbtn').title=due.length?due.length+' vehicle(s) with a document ended or ending within '+DOC_SOON+' days':'No document is due';
 }
-function chip(v,hit){
-  const rec=vrec(key(v)),f=vflag(rec),li=el('li',(hit?'hit ':'')+(f==='expired'?'v-expired':f==='soon'?'v-soon':''),v);
-  li.setAttribute('role','button');li.tabIndex=0;
-  const go=()=>openVehicle({vehicle:v});
-  li.title=rec?'Open documents for '+v:'No documents recorded yet. Press to add.';
-  li.onclick=go;li.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
-  return li;
-}
+function chip(v,hit){return el('li',hit?'hit':'',v)}
 function docLines(rec){
   if(vstate!=='ok'||(!rec&&!vdocs.length))return null;
   const ul=el('ul');
@@ -914,7 +902,7 @@ function renderVDlg(){
   const rank={expired:0,soon:1,none:2,ok:3};
   const rows=pool.filter(x=>!q||(x.name+' '+str(x.rec&&x.rec.driver)).toLowerCase().includes(q))
     .sort((a,b)=>(b.active-a.active)||(rank[flag(a)]-rank[flag(b)])||a.name.localeCompare(b.name)).slice(0,300);
-  if(!rows.length){list.replaceChildren(el('div','empty',vstate!=='ok'?'Loading…':vdocs.length||permits.length?'Nothing to show here.':'No vehicles yet.'));return}
+  if(!rows.length){list.replaceChildren(el('div','empty',vstate!=='ok'?'Loading…':vdocs.length?'Nothing to show here.':'No vehicles in VAP yet. Press "+ Add from document" or "Type it myself".'));return}
   list.replaceChildren(...rows.map(x=>{
     const r=x.rec,b=el('button','vrow'+(x.active?'':' idle'));b.type='button';
     const nm=el('span');nm.append(el('span','vname',x.name),el('span','sub',[r&&r.company,r&&r.driver?'Driver: '+r.driver+(r.category?' · '+r.category:''):x.active?'No driver recorded':'No active permit'].filter(Boolean).join(' · ')));
