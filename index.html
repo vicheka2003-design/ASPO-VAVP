@@ -59,6 +59,7 @@ h1{font-size:1.65rem} aside p{margin:4px 0 0;color:var(--rail-soft);font-size:.9
 .drow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.2fr);gap:10px;align-items:center;width:100%;min-height:64px;padding:8px 14px;text-align:left;border-radius:16px;font-weight:400;height:auto}
 .drvinfo{border:1px dashed var(--line);border-radius:14px;padding:8px 12px;font-size:.92rem}
 .drvinfo b{display:block}
+#vf .line{display:flex;gap:8px;align-items:center} #vf .line select{flex:1}
 .checks{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px 12px;gap:4px}
 .checks label{display:flex;gap:8px;align-items:center;font-weight:500;margin:0}
 .checks input{width:20px;min-height:20px;height:20px}
@@ -336,8 +337,8 @@ dialog::backdrop{background:rgba(4,20,28,.38);-webkit-backdrop-filter:blur(7px);
       <div><label for="v-insurer">Insurance company (optional)</label><input id="v-insurer"></div>
     </div>
     <h3>Driver</h3>
-    <div><label for="v-driverid">Driver of this vehicle</label><select id="v-driverid"></select></div>
-    <div id="v-drvinfo" class="drvinfo"></div>
+    <div id="v-drvlist" class="stack"></div>
+    <div class="line"><select id="v-driverpick" aria-label="Choose a driver to add"></select><button type="button" id="v-drvadd">+ Driver</button></div>
     <div id="v-legacy" class="note soon" hidden></div>
     <div><label for="v-note">Note (optional)</label><input id="v-note"></div>
     <div class="stack"><h3>Documents kept</h3><div class="stack" id="vflist"></div></div>
@@ -880,9 +881,12 @@ const k2=name=>key(name);
 const vrec=k=>vdocs.find(v=>key(v.vehicle)===k);
 const drec=id=>drivers.find(d=>d.id===id);
 const didOf=(name,dob)=>{const k=key(name).slice(0,40);return k?'D'+k+(valid(dob)?dob.replace(/-/g,''):''):'D'+crypto.randomUUID().replace(/-/g,'').slice(0,24)};
-const vdriver=rec=>{if(!rec)return null;const d=rec.driverId&&drec(rec.driverId);if(d)return d;return rec.driver?{id:'',name:rec.driver,dob:rec.dob,category:rec.category,licence:rec.licence,legacy:true}:null};
+const idsOf=rec=>str(rec&&rec.driverId).split(',').map(x=>x.trim()).filter(Boolean);
+const vdrivers=rec=>{if(!rec)return[];const l=idsOf(rec).map(drec).filter(Boolean);if(!l.length&&rec.driver)l.push({id:'',name:rec.driver,dob:rec.dob,category:rec.category,licence:rec.licence,legacy:true});return l};
+const earliest=l=>l.map(d=>d.licence).filter(valid).sort()[0]||'';
 const dflag=d=>{const k=dstat(d.licence).k;return k==='none'?'none':k};
-const vehiclesOf=id=>vdocs.filter(r=>r.driverId===id);
+const vehiclesOf=id=>vdocs.filter(r=>idsOf(r).includes(id));
+const joinIds=a=>[...new Set(a)].join(',');
 const vdata=(r,patch)=>({vehicle:r.vehicle,company:r.company||'',inspection:r.inspection||'',insurance:r.insurance||'',insurer:r.insurer||'',driver:r.driver||'',dob:r.dob||'',category:r.category||'',licence:r.licence||'',note:r.note||'',driverId:r.driverId||'',files:files(r),...patch});
 function dstat(date){
   if(!valid(date))return{k:'none',days:null,word:'Not recorded',msg:'Not recorded'};
@@ -894,7 +898,7 @@ function dstat(date){
 }
 function vflag(rec){
   if(!rec)return 'none';
-  const dr=vdriver(rec),ks=[dstat(rec.inspection).k,dstat(rec.insurance).k];if(dr&&valid(dr.licence))ks.push(dstat(dr.licence).k);
+  const ks=[dstat(rec.inspection).k,dstat(rec.insurance).k];vdrivers(rec).forEach(dr=>{if(valid(dr.licence))ks.push(dstat(dr.licence).k)});
   return ks.includes('expired')?'expired':ks.includes('soon')?'soon':'ok';
 }
 const vmissing=rec=>!rec||!valid(rec.inspection)||!valid(rec.insurance);
@@ -944,17 +948,17 @@ function renderFilters(defs){
 }
 function renderVehList(){
   const list=$('vdlist'),all=vlistAll(),q=$('vdfind').value.toLowerCase().trim();
-  const due=all.filter(x=>['expired','soon'].includes(vflag(x.rec))),miss=all.filter(x=>vmissing(x.rec)),nod=all.filter(x=>!vdriver(x.rec));
+  const due=all.filter(x=>['expired','soon'].includes(vflag(x.rec))),miss=all.filter(x=>vmissing(x.rec)),nod=all.filter(x=>!vdrivers(x.rec).length);
   renderFilters([['all','All',all.length],['due','Ended or ending soon',due.length],['missing','Not recorded',miss.length],['nodrv','No driver',nod.length]]);
   const pool=vfilter==='due'?due:vfilter==='missing'?miss:vfilter==='nodrv'?nod:all;
   const rank={expired:0,soon:1,none:2,ok:3};
-  const rows=pool.filter(x=>!q||(x.name+' '+str(vdriver(x.rec)&&vdriver(x.rec).name)).toLowerCase().includes(q)).sort((a,b)=>(rank[vflag(a.rec)]-rank[vflag(b.rec)])||a.name.localeCompare(b.name)).slice(0,300);
+  const rows=pool.filter(x=>!q||(x.name+' '+vdrivers(x.rec).map(d=>d.name).join(' ')).toLowerCase().includes(q)).sort((a,b)=>(rank[vflag(a.rec)]-rank[vflag(b.rec)])||a.name.localeCompare(b.name)).slice(0,300);
   if(!rows.length){list.replaceChildren(el('div','empty',vstate!=='ok'?'Loading…':vdocs.length?'Nothing to show here.':'No vehicles in VAP yet. Press "+ Add from document" or "Add vehicle by hand".'));return}
   list.replaceChildren(...rows.map(x=>{
-    const r=x.rec,dr=vdriver(r),b=el('button','vrow');b.type='button';
-    const nm=el('span');nm.append(el('span','vname',x.name),el('span','sub',[r.company,dr?'Driver: '+dr.name+(dr.category?' · '+dr.category:''):'No driver assigned'].filter(Boolean).join(' · ')));
+    const r=x.rec,dl=vdrivers(r),b=el('button','vrow');b.type='button';
+    const nm=el('span');nm.append(el('span','vname',x.name),el('span','sub',[r.company,dl.length?(dl.length>1?'Drivers: ':'Driver: ')+dl.map(d=>d.name+(d.category?' ('+d.category+')':'')).join(', '):'No driver assigned'].filter(Boolean).join(' · ')));
     nm.firstChild.style.display='block';nm.lastChild.style.display='block';
-    b.append(nm,pill('Inspection',r.inspection),pill('Insurance',r.insurance),pill('Driver licence',dr&&dr.licence));
+    b.append(nm,pill('Inspection',r.inspection),pill('Insurance',r.insurance),pill(dl.length>1?'Driver licence (earliest)':'Driver licence',earliest(dl)));
     b.onclick=()=>openVehicle(r);
     return b;
   }));
@@ -993,31 +997,33 @@ function renderSug(){
   [...names].filter(([x])=>Math.abs(x.length-k.length)<=1&&lev(x,k)<=1).slice(0,3).forEach(([,v])=>{const b=el('button',null,'Use '+v);b.type='button';b.onclick=()=>{$('v-vehicle').value=v;vfromRecord();renderSug()};box.append(b)});
 }
 function vfill(o){VF.forEach(f=>$('v-'+f).value=o&&o[f]?str(o[f]):'')}
-function fillDriverSelect(sel){
-  const s=$('v-driverid');
-  s.replaceChildren(...[['','No driver assigned'],...[...drivers].sort((a,b)=>str(a.name).localeCompare(str(b.name))).map(d=>[d.id,str(d.name)+(d.category?' · '+d.category:'')])].map(([v,l])=>{const o=el('option',null,l);o.value=v;return o}));
-  s.value=drec(sel)?sel:'';renderDrvInfo();
-}
-function renderDrvInfo(){
-  const d=drec($('v-driverid').value),box=$('v-drvinfo');box.replaceChildren();
-  if(!d){box.append(el('span','sub','No driver assigned. Choose one above. Add drivers in the Drivers list.'));return}
-  const st=dstat(d.licence);
-  box.append(el('b',null,d.name),el('span',null,[d.category&&'Category '+d.category,valid(d.dob)&&'Born '+nice(d.dob)].filter(Boolean).join(' · ')||'No details'),el('span',st.k==='expired'?'v-expired':st.k==='soon'?'v-soon':null,'Licence: '+st.msg));
-  box.lastChild.style.display='block';box.children[1].style.display='block';
+let vDrv=[];
+function setDrivers(ids){vDrv=[...new Set(ids.filter(id=>drec(id)))];renderVDrivers()}
+function renderVDrivers(){
+  const box=$('v-drvlist');box.replaceChildren();
+  if(!vDrv.length)box.append(el('span','sub','No driver assigned. Choose a driver below and press "+ Driver". Add drivers in the Drivers list.'));
+  vDrv.forEach(id=>{
+    const d=drec(id),st=dstat(d.licence),r=el('div','drvinfo'),t=el('span');
+    t.append(el('b',null,d.name),el('span',null,[d.category&&'Category '+d.category,valid(d.dob)&&'Born '+nice(d.dob)].filter(Boolean).join(' · ')||'No details'),el('span',st.k==='expired'?'v-expired':st.k==='soon'?'v-soon':null,'Licence: '+st.msg));
+    [...t.children].forEach(c=>c.style.display='block');
+    const rm=el('button',null,'Remove');rm.type='button';rm.onclick=()=>{vDrv=vDrv.filter(x=>x!==id);renderVDrivers()};
+    r.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:10px';r.append(t,rm);box.append(r)});
+  const p=$('v-driverpick');
+  p.replaceChildren(...[['','Choose a driver…'],...[...drivers].filter(d=>!vDrv.includes(d.id)).sort((a,b)=>str(a.name).localeCompare(str(b.name))).map(d=>[d.id,str(d.name)+(d.category?' · '+d.category:'')])].map(([v,l])=>{const o=el('option',null,l);o.value=v;return o}));
 }
 function renderLegacy(r){
   const box=$('v-legacy');box.replaceChildren();
-  if(!(r&&r.driver&&!r.driverId)){box.hidden=true;return}
+  if(!(r&&r.driver&&!idsOf(r).length)){box.hidden=true;return}
   box.hidden=false;
   box.append(el('span',null,'Old entry on this vehicle: '+r.driver+(r.category?' · '+r.category:'')+(valid(r.licence)?' · licence '+dstat(r.licence).msg:'')+'. '));
   const b=el('button',null,'Move to the Drivers list');b.type='button';
-  b.onclick=async()=>{b.disabled=true;try{const id=didOf(r.driver,r.dob);await dapi.save(id,{name:r.driver,dob:r.dob||'',category:r.category||'',licence:r.licence||'',note:'',files:[]});fillDriverSelect(id);box.hidden=true}catch(e){vshow('Not moved. Check your internet and the Apps Script update.');b.disabled=false}};
+  b.onclick=async()=>{b.disabled=true;try{const id=didOf(r.driver,r.dob);await dapi.save(id,{name:r.driver,dob:r.dob||'',category:r.category||'',licence:r.licence||'',note:'',files:[]});setDrivers([...vDrv,id]);box.hidden=true}catch(e){vshow('Not moved. Check your internet and the Apps Script update.');b.disabled=false}};
   box.append(b);
 }
 function vfromRecord(){ // fill empty boxes from a record that already exists for this vehicle
   const k=key($('v-vehicle').value),r=k&&vrec(k);
   if(!r||(vEdit&&vEdit===k))return;
-  if(vNew){VF.slice(1).forEach(f=>{if(!$('v-'+f).value&&r[f])$('v-'+f).value=r[f]});if(!$('v-driverid').value&&r.driverId)fillDriverSelect(r.driverId);vEdit=k;vKeep=files(r);vRenderFiles();
+  if(vNew){VF.slice(1).forEach(f=>{if(!$('v-'+f).value&&r[f])$('v-'+f).value=r[f]});if(!vDrv.length&&idsOf(r).length)setDrivers(idsOf(r));vEdit=k;vKeep=files(r);vRenderFiles();
     $('vwarn').textContent=($('vwarn').hidden?'':$('vwarn').textContent+' ')+'This vehicle already has a record. Empty boxes were filled from it.';$('vwarn').hidden=false}
 }
 function vRenderFiles(){
@@ -1033,7 +1039,7 @@ function openVehicle(o,ctx){
   vCtx=ctx||null;const k=key(o&&o.vehicle||''),r=k&&vrec(k);
   vNew=!r;vEdit=r?k:null;vConfirm=false;vshow('');
   const base=r?{...r,...Object.fromEntries(Object.entries(o||{}).filter(([a,b])=>b))}:o||{};
-  vfill(base);fillDriverSelect(base.driverId||'');renderLegacy(r);
+  vfill(base);setDrivers(idsOf(base));renderLegacy(r);
   $('vft').textContent=r?'Vehicle documents':'Add vehicle documents';
   vKeep=r?files(r):[];vRemoved=[];vPending=ctx&&ctx.file||null;vRenderFiles();
   $('vdel').hidden=!r;$('vdel').textContent='Delete record';$('vdel').disabled=false;$('vsave').disabled=false;
@@ -1049,7 +1055,7 @@ function vClose(){vQueue=[];$('vform').close()}
 function vAdvance(){if(vQi+1<vQueue.length){vQi++;showVQueued();return}vQueue=[];$('vform').close()}
 function showVQueued(){const e=vQueue[vQi];openVehicle(e.data,{file:e.file,pages:e.pages,warn:(vQueue.length>1?'('+(vQi+1)+' of '+vQueue.length+') ':'')+e.warn})}
 $('v-vehicle').addEventListener('input',renderSug);
-$('v-driverid').onchange=renderDrvInfo;
+$('v-drvadd').onclick=()=>{const v=$('v-driverpick').value;if(v){vDrv.push(v);renderVDrivers()}};
 $('v-vehicle').addEventListener('change',()=>{vfromRecord();renderSug()});
 $('vskip').onclick=vAdvance;
 $('vcancel').onclick=vClose;$('vfx').onclick=vClose;
@@ -1060,8 +1066,8 @@ $('vf').addEventListener('submit',async ev=>{
   if(!id){vshow('Please type the vehicle number.');return}
   if(id.length>64){vshow('That vehicle number is too long.');return}
   for(const [f,l] of [['inspection','Inspection date'],['insurance','Insurance date']])if(d[f]&&!valid(d[f])){vshow(l+' is not a valid date.');return}
-  d.driverId=$('v-driverid').value;
-  {const o=vEdit&&vrec(vEdit);if(o&&o.driver&&!d.driverId)Object.assign(d,{driver:o.driver,dob:o.dob||'',category:o.category||'',licence:o.licence||''})}
+  d.driverId=joinIds(vDrv);
+  {const o=vEdit&&vrec(vEdit);if(o&&o.driver&&!vDrv.length)Object.assign(d,{driver:o.driver,dob:o.dob||'',category:o.category||'',licence:o.licence||''})}
   if(vEdit!==id&&vrec(id)){
     if(vNew){vfromRecord();vshow('This vehicle already has a record. Empty boxes were filled from it. Check them, then press Save again.');return}
     vshow('Another record already uses this vehicle number.');return}
@@ -1133,8 +1139,8 @@ function renderDChecks(){
   if(!rows.length){box.replaceChildren(el('span','sub',vdocs.length?'No vehicle matches.':'No vehicles yet. Add vehicles first.'));return}
   box.replaceChildren(...rows.map(v=>{
     const l=el('label'),c=el('input');c.type='checkbox';c.checked=dChecked.has(v.id);c.onchange=()=>{c.checked?dChecked.add(v.id):dChecked.delete(v.id)};
-    const other=v.driverId&&v.driverId!==dEdit&&drec(v.driverId);
-    l.append(c,el('span',null,v.vehicle+(other?' (now: '+other.name+')':'')));return l}));
+    const other=idsOf(v).filter(x=>x!==dEdit).map(drec).filter(Boolean);
+    l.append(c,el('span',null,v.vehicle+(other.length?' (also: '+other.map(d=>d.name).join(', ')+')':'')));return l}));
 }
 function openDriver(o){
   const r=o&&o.id?drec(o.id):null;dEdit=r?r.id:null;dConfirm=false;dshow('');
@@ -1157,16 +1163,16 @@ $('df').addEventListener('submit',async ev=>{
   $('dsave').disabled=true;dshow('');
   try{
     await dapi.save(id,d);
-    for(const v of vdocs){const want=dChecked.has(v.id),has=v.driverId===id;
-      if(want&&!has)await vapi.save(v.id,vdata(v,{driverId:id,driver:'',dob:'',category:'',licence:''}));
-      else if(!want&&has)await vapi.save(v.id,vdata(v,{driverId:''}))}
+    for(const v of vdocs){const want=dChecked.has(v.id),has=idsOf(v).includes(id);
+      if(want&&!has)await vapi.save(v.id,vdata(v,{driverId:joinIds([...idsOf(v),id]),driver:'',dob:'',category:'',licence:''}));
+      else if(!want&&has)await vapi.save(v.id,vdata(v,{driverId:joinIds(idsOf(v).filter(x=>x!==id))}))}
     toast('Saved');$('dform').close();
   }catch(e){dshow('Not saved. Check your internet and the Apps Script update, then press Save again.');$('dsave').disabled=false}
 });
 $('ddel').onclick=async()=>{
   if(!dConfirm){dConfirm=true;$('ddel').textContent='Yes, delete this driver';return}
   $('ddel').disabled=true;
-  try{for(const v of vehiclesOf(dEdit))await vapi.save(v.id,vdata(v,{driverId:''}));await dapi.del(dEdit);toast('Driver deleted');$('dform').close()}
+  try{for(const v of vehiclesOf(dEdit))await vapi.save(v.id,vdata(v,{driverId:joinIds(idsOf(v).filter(x=>x!==dEdit))}));await dapi.del(dEdit);toast('Driver deleted');$('dform').close()}
   catch(e){dshow('Not deleted. Try again.');$('ddel').disabled=false}
 };
 
@@ -1339,7 +1345,7 @@ $('vrsave').onclick=async()=>{
       const id=key(r.vehicle),old=vrec(id)||{vehicle:r.vehicle.trim()};
       const assign=r.drv.startsWith('f:')?idMap.get(r.drv):r.drv.startsWith('s:')?r.drv.slice(2):'';
       $('vrstat').textContent='Saving '+(n+1)+' of '+total+'…';
-      await vapi.save(id,vdata(old,{vehicle:old.vehicle||r.vehicle.trim(),company:r.company||old.company||'',inspection:r.inspection||old.inspection||'',insurance:r.insurance||old.insurance||'',insurer:r.insurer||old.insurer||'',...(assign?{driverId:assign,driver:'',dob:'',category:'',licence:''}:{})}));
+      await vapi.save(id,vdata(old,{vehicle:old.vehicle||r.vehicle.trim(),company:r.company||old.company||'',inspection:r.inspection||old.inspection||'',insurance:r.insurance||old.insurance||'',insurer:r.insurer||old.insurer||'',...(assign?{driverId:joinIds([...idsOf(old),assign]),driver:'',dob:'',category:'',licence:''}:{})}));
       n++;
     }
     toast(n+(n===1?' item saved':' items saved'));closeReview(false);
