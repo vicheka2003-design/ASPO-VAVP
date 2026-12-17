@@ -669,7 +669,7 @@ function showQueued(){
   if(assets&&d.file&&okFile(d.file)){pending=[d.file];renderFiles()}
   else if(assets&&d.file){$('warn').textContent+=' The file is over 20 MB, so it cannot be attached.'}
 }
-function showReread(){const d=incoming,b=$('reread');if(!d||!d.left||!d.left.length){b.hidden=true;return}b.hidden=false;b.disabled=false;b.textContent='Read the remaining pages ('+pageRange(d.left)+')'}
+function showReread(){const d=incoming,b=$('reread');if(!d||!d.left||!d.left.length){b.hidden=true;return}b.hidden=false;b.disabled=false;b.textContent='Read again ('+(d.left.length===1?'page ':'pages ')+pageRange(d.left)+' not read yet)'}
 let rereading=false;
 $('reread').onclick=async()=>{
   const d=incoming;if(!d||!d.left||!d.left.length||rereading)return;
@@ -898,7 +898,7 @@ async function readFile(file){
     const rest=[];for(let n=last+1;n<=Math.min(total,last+PMAX);n++)rest.push(n);
     left=[...r.failed,...rest].sort((a,b)=>a-b);
     out=groupRecords(r.records);pages=r.previews.map(p=>URL.createObjectURL(p.bl));
-    warn=(first>1?'Pages before '+first+' were not read. ':'')+(left.length?'Not read yet: pages '+pageRange(left)+'. Press "Read the remaining pages" below.':'');
+    warn=(first>1?'Pages before '+first+' were not read. ':'')+(left.length?'Not read yet: pages '+pageRange(left)+'. Press "Read again" below.':'');
     if(r.limited)warn='The free reading limit was reached, so some pages were not read. '+warn;
   }else{
     $('fstat').textContent='Reading the letter and sorting. Khmer documents can take a minute…';bar.hidden=false;bar.removeAttribute('value');
